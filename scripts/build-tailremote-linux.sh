@@ -55,6 +55,26 @@ git clone --depth 1 --branch v2.5.1-x11.1 https://github.com/iamcheyan/tailremot
 # gcc 8 可能产生额外警告，去掉 -Werror 以免构建中断
 sed -i 's/ -Werror//' /tmp/tailremote/linux/CMakeLists.txt
 
+# libX11 < 1.7（Debian 10 / 麒麟 V10 / 统信 UOS 20）没有 XSetIOErrorExitHandler，
+# 回退到旧的 XSetIOErrorHandler，保证能在国产系统上运行。
+python3 - <<'PYPATCH'
+p = "/tmp/tailremote/linux/src/capture/tr_capture_x11_virtual.c"
+s = open(p).read()
+old = "    if (display) XSetIOErrorExitHandler(display, dispatch_x_io_exit, NULL);"
+new = """#if defined(XLIB_MAJOR_VERSION) && (XLIB_MAJOR_VERSION > 1 || (XLIB_MAJOR_VERSION == 1 && XLIB_MINOR_VERSION >= 7))
+    if (display) XSetIOErrorExitHandler(display, dispatch_x_io_exit, NULL);
+#else
+    /* libX11 < 1.7：回退到全局错误处理器 */
+    if (display) XSetIOErrorHandler(dispatch_x_io_error);
+    (void)dispatch_x_io_exit;
+#endif"""
+if old not in s:
+    raise SystemExit("未找到 XSetIOErrorExitHandler 调用，请检查 fork 版本")
+s = s.replace(old, new)
+open(p, "w").write(s)
+print("已应用 libX11 < 1.7 兼容补丁")
+PYPATCH
+
 cmake -S /tmp/tailremote/linux -B /tmp/tailremote/linux/build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH=/usr/local \
