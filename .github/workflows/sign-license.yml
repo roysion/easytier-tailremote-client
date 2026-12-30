@@ -1,0 +1,87 @@
+name: sign-license
+
+on:
+  workflow_dispatch:
+    inputs:
+      hwid:
+        description: "硬件码（客户端显示的申请码）"
+        required: true
+      name:
+        description: "机器备注名"
+        required: false
+      expires:
+        description: "到期时间 YYYY-MM-DD（留空=永久）"
+        required: false
+      direct_port:
+        description: "TailRemote 直连端口"
+        default: "7444"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 准备部署密钥
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.LICENSE_DELIVERY_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: 拉取授权仓库
+        run: git clone --depth 1 git@github.com:roysion/easytier-tailremote-license.git /tmp/license-repo
+
+      - name: 签发并写入私有仓库
+        env:
+          LICENSE_SIGNING_KEY: ${{ secrets.LICENSE_SIGNING_KEY }}
+          IN_HWID: ${{ inputs.hwid }}
+          IN_NAME: ${{ inputs.name }}
+          IN_EXPIRES: ${{ inputs.expires }}
+          IN_DIRECT_PORT: ${{ inputs.direct_port }}
+        run: |
+          set -euo pipefail
+          CFG=/tmp/license-repo/config.json
+          NETWORK_NAME=$(jq -r '.network_name // empty' "$CFG")
+          NETWORK_SECRET=$(jq -r '.network_secret // empty' "$CFG")
+          if [ -z "$NETWORK_NAME" ] || [ "$NETWORK_NAME" = "CHANGE_ME" ]; then
+            echo "::error::请先在私有仓库 roysion/easytier-tailremote-license 的 config.json 中填写 network_name / network_secret"
+            exit 1
+          fi
+          PEERS=$(jq -r '(.peers // []) | join(",")' "$CFG")
+          IPV4=$(jq -r '.ipv4 // empty' "$CFG")
+          HOSTNAME=$(jq -r '.hostname // empty' "$CFG")
+          LISTENERS=$(jq -r '(.listeners // []) | join(",")' "$CFG")
+          mkdir -p /tmp/license-repo/licenses
+          go run ./cmd/etr-sign \
+            -hwid "$IN_HWID" \
+            -name "$IN_NAME" \
+            -expires "$IN_EXPIRES" \
+            -network-name "$NETWORK_NAME" \
+            -network-secret "$NETWORK_SECRET" \
+            -peers "$PEERS" \
+            -ipv4 "$IPV4" \
+            -hostname "$HOSTNAME" \
+            -listeners "$LISTENERS" \
+            -direct-port "$IN_DIRECT_PORT" \
+            -out "/tmp/license-repo/licenses/$IN_HWID.txt"
+          cd /tmp/license-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "licenses/$IN_HWID.txt"
+          git commit -m "license: $IN_HWID"
+          git push
+
+      - name: 完成
+        run: |
+          echo "授权码已写入私有仓库 roysion/easytier-tailremote-license 的 licenses/${{ inputs.hwid }}.txt" >> "$GITHUB_STEP_SUMMARY"
+          echo "请到私有仓库下载该文件，把内容发给用户。" >> "$GITHUB_STEP_SUMMARY"
