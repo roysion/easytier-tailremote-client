@@ -137,7 +137,24 @@ if old_conn_ret not in s:
 s = s.replace(old_conn_ret, new_conn_ret)
 open(p, "w").write(s)
 
-# 3) 旧版 wayland（< 1.20）的 wl_output_listener / wl_seat_listener 没有 name/description
+# 3) glibc 2.28 下 shm_open/shm_unlink 在 librt 中
+p = "/tmp/tailremote/linux/CMakeLists.txt"
+s = open(p).read()
+old = """  dl
+  pthread
+  m
+)"""
+new = """  dl
+  pthread
+  m
+  rt
+)"""
+if old not in s:
+    raise SystemExit("未找到 tailremote 链接库列表，请检查 fork 版本")
+s = s.replace(old, new)
+open(p, "w").write(s)
+
+# 4) 旧版 wayland（< 1.20）的 wl_output_listener / wl_seat_listener 没有 name/description
 def guard(text, struct_name, members):
     pattern = re.compile(r'(struct ' + struct_name + r'\s+\w+\s*=\s*\{)(.*?)(\n\};)', re.S)
 
@@ -170,7 +187,7 @@ cmake -S /tmp/tailremote/linux -B /tmp/tailremote/linux/build -G Ninja \
   -DOPENSSL_ROOT_DIR=/usr/local \
   -DOPENSSL_USE_STATIC_LIBS=ON \
   -DTAILREMOTE_VERSION=2.5.1-x11.1
-cmake --build /tmp/tailremote/linux/build -j"$(nproc)"
+cmake --build /tmp/tailremote/linux/build --target tailremote -j"$(nproc)"
 
 install -m 755 /tmp/tailremote/linux/build/tailremote "/src/dist/${TARGET}/bin/tailremote"
 echo "TailRemote 已构建：/src/dist/${TARGET}/bin/tailremote"
