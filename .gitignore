@@ -1,0 +1,6 @@
+dist/
+bin-test/
+*.exe
+*.dmg
+*.app
+.DS_Store

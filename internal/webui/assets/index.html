@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EasyTier Remote</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="brand">
+        <div class="logo">ET</div>
+        <div>
+          <h1>EasyTier Remote</h1>
+          <p id="version" class="muted"></p>
+        </div>
+      </div>
+      <div class="badges" id="badges"></div>
+    </header>
+
+    <div id="toast" class="toast"></div>
+
+    <section class="card">
+      <h2>授权</h2>
+      <div class="row">
+        <div class="grow">
+          <div class="label">本机硬件码（申请码）</div>
+          <div class="mono" id="hwid">—</div>
+        </div>
+        <button class="btn ghost" id="copy-hwid">复制</button>
+      </div>
+
+      <div id="license-active" class="hidden">
+        <div class="grid">
+          <div><div class="label">授权名称</div><div id="lic-name">—</div></div>
+          <div><div class="label">EasyTier 网络</div><div id="lic-network">—</div></div>
+          <div><div class="label">到期时间</div><div id="lic-expires">—</div></div>
+        </div>
+        <div class="row">
+          <button class="btn danger" id="deactivate">清除授权</button>
+        </div>
+      </div>
+
+      <div id="license-inactive">
+        <div class="label">粘贴授权码</div>
+        <textarea id="license-code" rows="3" placeholder="ETL1.…"></textarea>
+        <div class="row">
+          <button class="btn primary" id="activate">激活</button>
+          <span id="license-error" class="error"></span>
+        </div>
+        <p class="muted">把上面的硬件码发给管理员；管理员在 GitHub 签发授权码后，把授权码粘贴到这里激活。授权码内含 EasyTier 网络配置，无需再手动填写。</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>EasyTier 网络</h2>
+      <div class="row">
+        <div class="status" id="et-status">—</div>
+        <div class="actions">
+          <button class="btn primary" id="et-start">启动</button>
+          <button class="btn" id="et-stop">停止</button>
+        </div>
+      </div>
+      <div class="grid">
+        <div><div class="label">虚拟 IP</div><div class="mono" id="et-ip">—</div></div>
+        <div><div class="label">主机名</div><div id="et-host">—</div></div>
+        <div><div class="label">版本</div><div id="et-version">—</div></div>
+      </div>
+      <div class="label">在线节点</div>
+      <div id="peers" class="peers"></div>
+    </section>
+
+    <section class="card">
+      <h2>TailRemote 远程桌面</h2>
+      <div class="row">
+        <div class="status" id="tr-status">—</div>
+        <div class="actions">
+          <button class="btn primary" id="tr-start">启动</button>
+          <button class="btn" id="tr-stop">停止</button>
+        </div>
+      </div>
+      <div id="tr-url-box" class="hidden">
+        <div class="label">访问地址（浏览器打开）</div>
+        <div class="row">
+          <div class="mono url grow" id="tr-url">—</div>
+          <button class="btn ghost" id="copy-url">复制</button>
+          <button class="btn ghost" id="open-url">打开</button>
+        </div>
+        <div class="qr"><img id="tr-qr" alt="TailRemote 二维码"></div>
+      </div>
+      <p class="muted">观看设备需要先加入同一个 EasyTier 网络，然后用浏览器打开上面的地址；不需要安装观看端。</p>
+    </section>
+
+    <section class="card">
+      <h2>设置</h2>
+      <label class="switch"><input type="checkbox" id="as-client"><span>客户端登录后自动启动</span></label>
+      <label class="switch"><input type="checkbox" id="as-easytier"><span>EasyTier 开机启动（安装为系统服务/计划任务，需要管理员）</span></label>
+      <label class="switch"><input type="checkbox" id="as-tailremote"><span>TailRemote 登录后自动启动</span></label>
+      <div class="row">
+        <button class="btn" id="save-autostart">保存开机启动设置</button>
+        <span class="muted" id="autostart-hint"></span>
+      </div>
+
+      <div class="label">日志</div>
+      <div class="row">
+        <select id="log-name">
+          <option value="client">客户端</option>
+          <option value="easytier">EasyTier</option>
+          <option value="tailremote">TailRemote</option>
+        </select>
+        <button class="btn ghost" id="load-logs">刷新日志</button>
+      </div>
+      <pre id="logs" class="logs"></pre>
+    </section>
+
+    <footer class="muted">
+      本软件以 AGPL-3.0 发布；内置 EasyTier（LGPL-3.0）与 TailRemote（AGPL-3.0），详见 THIRD_PARTY_NOTICES。
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

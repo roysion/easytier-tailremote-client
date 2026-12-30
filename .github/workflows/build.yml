@@ -1,0 +1,93 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  client:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-amd64
+            os: windows-latest
+            goos: windows
+            goarch: amd64
+            ext: .exe
+          - target: linux-amd64
+            os: ubuntu-24.04
+            goos: linux
+            goarch: amd64
+            ext: ""
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+            goos: linux
+            goarch: arm64
+            ext: ""
+          - target: linux-loong64
+            os: ubuntu-24.04
+            goos: linux
+            goarch: loong64
+            ext: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build client
+        shell: bash
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+        run: |
+          mkdir -p dist/${{ matrix.target }}/bin
+          LDFLAGS="-s -w -X github.com/roysion/easytier-tailremote-client/internal/version.Version=${VERSION}"
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            LDFLAGS="$LDFLAGS -H=windowsgui"
+          fi
+          go build -trimpath -ldflags "$LDFLAGS" \
+            -o "dist/${{ matrix.target }}/bin/etr-client${{ matrix.ext }}" ./cmd/etr-client
+          go build -trimpath -ldflags "-s -w" \
+            -o "dist/${{ matrix.target }}/bin/etr-sign${{ matrix.ext }}" ./cmd/etr-sign
+
+      - name: Fetch upstream binaries
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then PY=python; else PY=python3; fi
+          $PY scripts/fetch_deps.py ${{ matrix.target }}
+
+      - name: Build TailRemote for Linux (X11 fork, glibc 2.28)
+        if: startsWith(matrix.target, 'linux-') && matrix.target != 'linux-loong64'
+        shell: bash
+        run: |
+          docker run --rm -v "$PWD":/src -w /src debian:10 \
+            bash scripts/build-tailremote-linux.sh ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then PY=python; else PY=python3; fi
+          $PY scripts/package.py ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/${{ matrix.target }}/out/*
+          if-no-files-found: error

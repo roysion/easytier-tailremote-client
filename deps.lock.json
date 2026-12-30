@@ -1,0 +1,40 @@
+{
+  "easytier": {
+    "version": "2.7.2",
+    "base": "https://github.com/EasyTier/EasyTier/releases/download/v2.7.2/",
+    "assets": {
+      "windows-amd64": {
+        "file": "easytier-windows-x86_64-v2.7.2.zip",
+        "sha256": "db80fa6721df18cd2a11df9a9ee5061fc39d6ce2ffca005f213eb2b5d9c8bc95"
+      },
+      "linux-amd64": {
+        "file": "easytier-linux-x86_64-v2.7.2.zip",
+        "sha256": "5778924eea15fc83f5019cbc26f578bb7d20e9e597c9306244d3561304b1329f"
+      },
+      "linux-arm64": {
+        "file": "easytier-linux-aarch64-v2.7.2.zip",
+        "sha256": "61e122eb92a778f8128629ebf4e606ba9f16adf1ca734e0b8a120cef0cd22234"
+      },
+      "linux-loong64": {
+        "file": "easytier-linux-loongarch64-v2.7.2.zip",
+        "sha256": "7dd45721771aae1610e3f7c9347113d37d3fd3e66502ea216ba9b9325030d5aa"
+      }
+    }
+  },
+  "tailremote": {
+    "version": "2.5.1",
+    "base": "https://github.com/LewisOrton/tailremote/releases/download/v2.5.1/",
+    "assets": {
+      "windows-amd64": {
+        "file": "TailRemote-windows-x64.zip",
+        "sha256": "a7ba23e4ae1d801e89138222b230451d15a4d8d79633210f8ff35c3d780b800d"
+      }
+    }
+  },
+  "tailremote_x11": {
+    "repo": "https://github.com/iamcheyan/tailremotex11.git",
+    "ref": "v2.5.1-x11.1",
+    "commit": "4f7dee6e76e13d3cbb41169e024362f6627f4889",
+    "note": "Linux 麒麟/统信（X11 与 Wayland）使用该 AGPL-3.0 社区分支构建，目标 glibc 2.28。"
+  }
+}
