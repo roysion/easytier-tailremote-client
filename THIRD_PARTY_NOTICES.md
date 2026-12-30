@@ -24,4 +24,12 @@
 - TailRemote：<https://github.com/LewisOrton/tailremote>（v2.5.1，AGPL-3.0）
 - TailRemoteX11：<https://github.com/iamcheyan/tailremotex11>（标签 `v2.5.1-x11.1`，AGPL-3.0）
 
-本客户端仅以独立进程方式调用上述程序，未修改其源码（Linux 构建时仅去掉 `-Werror` 以兼容 Debian 10 的 gcc 8，不影响程序行为）。
+本客户端以独立进程方式调用上述程序。Linux 构建时对 TailRemoteX11 源码做了以下构建期兼容修改（补丁脚本公开在 `scripts/build-tailremote-linux.sh`，对应源码可从 fork 标签 `v2.5.1-x11.1` 获取）：
+
+- 去掉 `-Werror`（兼容 gcc 8）
+- `libX11 < 1.7` 时用 `XSetIOErrorHandler` 代替 `XSetIOErrorExitHandler`
+- 旧版 libdrm/内核头缺少 `hdr_output_metadata` 时禁用 HDR 检测
+- 旧版 Wayland 的 `wl_output_listener` / `wl_seat_listener` 缺少 `name` / `description` 成员时跳过对应回调
+- 链接 `librt`（glibc 2.28 下 `shm_open` 在 librt 中）
+
+Windows 版 EasyTier 与 TailRemote 均为官方原样分发，未修改。

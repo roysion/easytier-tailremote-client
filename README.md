@@ -45,25 +45,17 @@
 
 ## 管理员如何签发授权
 
-签发工作流放在**私有仓库**中（避免公开仓库的 Actions 日志/产物泄露网络密钥）：
+授权签发在**公开仓库**的 Actions 中完成（公开仓库 Actions 免费）；网络配置和授权码存放在**私有仓库**中，避免密钥出现在公开日志里：
 
-<https://github.com/roysion/easytier-tailremote-license>
-
-1. 进入该仓库 → **Actions** → **sign-license** → **Run workflow**。
-2. 填写：
+1. 先编辑私有仓库的 [config.json](https://github.com/roysion/easytier-tailremote-license/blob/main/config.json)，填写真实的 `network_name`、`network_secret`、`peers`（对端地址）、`ipv4`（留空=DHCP）、`hostname`（留空=系统主机名）、`listeners`（留空=默认）。
+2. 打开公开仓库的 [sign-license 工作流](https://github.com/roysion/easytier-tailremote-client/actions/workflows/sign-license.yml)，点击 **Run workflow**，填写：
    - `hwid`：客户端的硬件码（必填）
    - `name`：机器备注名
    - `expires`：到期时间 `YYYY-MM-DD`，留空为永久
-   - `network_name`：EasyTier 网络名（必填）
-   - `network_secret`：EasyTier 网络密钥（必填）
-   - `peers`：对端地址，逗号分隔，例如 `tcp://public.easytier.top:11010`
-   - `ipv4`：虚拟 IPv4，例如 `10.144.144.10/24`；留空为 DHCP
-   - `hostname`：虚拟网络主机名；留空用系统主机名
-   - `listeners`：监听地址，逗号分隔；留空用默认 `tcp://0.0.0.0:11010,udp://0.0.0.0:11010`
    - `direct_port`：TailRemote 直连端口，默认 `7444`
-3. 运行完成后下载 `license-<hwid>` 产物，或从日志中复制授权码，发给用户。
+3. 运行完成后，授权码会写入私有仓库的 `licenses/<硬件码>.txt`（[查看](https://github.com/roysion/easytier-tailremote-license/tree/main/licenses)），打开复制内容发给用户。
 
-签名私钥保存在该私有仓库的 `LICENSE_SIGNING_KEY` Secret 中；对应公钥已内置在客户端。**私钥不要提交到任何仓库**。轮换密钥时需同时更新客户端公钥并重新发布。
+签名私钥 `LICENSE_SIGNING_KEY` 与写入私有仓库的部署密钥 `LICENSE_DELIVERY_KEY` 保存在公开仓库的 Secrets 中；私钥不要提交到任何仓库。轮换密钥时需同时更新客户端公钥并重新发布。
 
 ## 构建
 
@@ -118,7 +110,9 @@ deps.lock.json        上游版本与校验和
 ## 已知限制
 
 - TailRemote 不支持 32 位系统，本项目不提供 32 位版本。
-- 麒麟/统信的 TailRemote 使用社区 X11 分支，需实机验证；龙芯 loongarch64 暂不含 TailRemote。
+- 麒麟/统信的 TailRemote 使用社区 X11 分支（AGPL-3.0），构建时针对旧版 libX11 / Wayland / libdrm 做了兼容补丁（详见 `scripts/build-tailremote-linux.sh`），HDR 检测在旧系统上自动禁用；需实机验证。
+- 龙芯 loongarch64 暂不含 TailRemote（只含客户端与 EasyTier）。
+- 麒麟/统信尚未在真实机器上验证；Windows 版也未在真实机器上运行过（仅在 CI 中完成交叉编译与打包）。
 - EasyTier 正常模式需要创建 TUN 设备，Windows 需要管理员权限；无管理员时只能使用无 TUN 模式（功能受限）。
 - Windows 客户端目前用浏览器打开管理界面，WebView2 原生窗口为后续增强。
 
