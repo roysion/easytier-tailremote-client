@@ -5,9 +5,8 @@
 - 打开即加入你的 EasyTier 网络，并自动启动 TailRemote 主机；
 - 界面显示虚拟 IP、在线节点、TailRemote 访问地址和二维码；
 - 用任意设备的浏览器即可远程控制这台电脑（不需要安装观看端）；
-- 首次使用需要**硬件码授权**：把硬件码发给管理员，管理员在 GitHub 上签发授权码，粘贴后激活；
-- 可选择开机自启（EasyTier 为系统服务/计划任务，TailRemote 与客户端为登录后自启）；
-- 授权码内可携带 EasyTier 网络配置，网络密钥不写进公开的客户端二进制。
+- 网络配置在客户端内填写，保存在本机；**不需要授权码**；
+- 可选择开机自启（EasyTier 为系统服务/计划任务，TailRemote 与客户端为登录后自启）。
 
 > 本客户端以 **AGPL-3.0** 发布，内置 EasyTier（LGPL-3.0）与 TailRemote（AGPL-3.0）。
 
@@ -32,30 +31,26 @@
 - `easytier-tailremote-client-linux-arm64.tar.gz`：同上
 - `easytier-tailremote-client-linux-loong64.tar.gz`：同上（不含 TailRemote）
 
-## 首次使用（普通用户）
+## 首次使用
 
 1. 解压并运行客户端（Windows 双击 `etr-client.exe`，Linux 运行 `bin/etr-client` 或 `etr-client`）。
-2. 浏览器会打开本地管理界面，复制「本机硬件码（申请码）」。
-3. 把硬件码发给管理员，管理员签发授权码后，把授权码粘贴到「授权」区域并点击「激活」。
-4. 激活后，EasyTier 配置已自动生成；在「设置」中开启需要的开机启动项。
+2. 浏览器会打开本地管理界面。
+3. 在「EasyTier 网络设置」中填写：
+   - **网络名称**（必填）
+   - **网络密钥**（与其它节点一致）
+   - **对端地址**（每行一个或逗号分隔，例如 `tcp://public.easytier.top:11010`）
+   - **虚拟 IPv4**（留空=DHCP，例如 `10.144.144.10/24`）
+   - **虚拟主机名**（留空=系统主机名）
+   - **监听地址**（留空=默认 `tcp://0.0.0.0:11010,udp://0.0.0.0:11010`）
+   
+   点击「保存网络配置」，客户端会生成 `easytier.toml`。
+4. 在「设置」中开启需要的开机启动项（EasyTier 开机启动需要管理员权限）。
 5. 在「EasyTier 网络」中点击「启动」（或重启电脑让开机服务自动启动）。
 6. 在「TailRemote 远程桌面」中点击「启动」，把显示的访问地址发给你的观看设备，用浏览器打开即可。
 
 观看设备需要先加入同一个 EasyTier 网络，然后在浏览器打开 TailRemote 地址。
 
-## 管理员如何签发授权
-
-授权签发在**公开仓库**的 Actions 中完成（公开仓库 Actions 免费）；网络配置和授权码存放在**私有仓库**中，避免密钥出现在公开日志里：
-
-1. 先编辑私有仓库的 [config.json](https://github.com/roysion/easytier-tailremote-license/blob/main/config.json)，填写真实的 `network_name`、`network_secret`、`peers`（对端地址）、`ipv4`（留空=DHCP）、`hostname`（留空=系统主机名）、`listeners`（留空=默认）。
-2. 打开公开仓库的 [sign-license 工作流](https://github.com/roysion/easytier-tailremote-client/actions/workflows/sign-license.yml)，点击 **Run workflow**，填写：
-   - `hwid`：客户端的硬件码（必填）
-   - `name`：机器备注名
-   - `expires`：到期时间 `YYYY-MM-DD`，留空为永久
-   - `direct_port`：TailRemote 直连端口，默认 `7444`
-3. 运行完成后，授权码会写入私有仓库的 `licenses/<硬件码>.txt`（[查看](https://github.com/roysion/easytier-tailremote-license/tree/main/licenses)），打开复制内容发给用户。
-
-签名私钥 `LICENSE_SIGNING_KEY` 与写入私有仓库的部署密钥 `LICENSE_DELIVERY_KEY` 保存在公开仓库的 Secrets 中；私钥不要提交到任何仓库。轮换密钥时需同时更新客户端公钥并重新发布。
+> 修改网络配置后，已运行的 EasyTier 服务需要停止再启动才会使用新配置。
 
 ## 构建
 
@@ -76,7 +71,6 @@
 
 ```bash
 go build -o bin/etr-client ./cmd/etr-client
-go build -o bin/etr-sign ./cmd/etr-sign
 python3 scripts/fetch_deps.py linux-amd64
 python3 scripts/package.py linux-amd64
 ```
@@ -85,10 +79,7 @@ python3 scripts/package.py linux-amd64
 
 ```
 cmd/etr-client        客户端入口
-cmd/etr-sign          授权签发工具
-internal/hwid         硬件码采集
-internal/license      授权码签发/验签
-internal/config       本地配置
+internal/config       本地配置（含 EasyTier 网络配置）
 internal/easytier     EasyTier 配置与进程管理
 internal/tailremote   TailRemote 管理
 internal/autostart    开机服务/自启
@@ -102,9 +93,8 @@ deps.lock.json        上游版本与校验和
 
 ## 安全说明
 
-- 授权码使用 Ed25519 签名，客户端离线验签，绑定硬件码与有效期。
-- 授权码内包含 EasyTier 网络配置（含网络密钥）。拿到授权码的人可以提取密钥；请妥善保管授权码，并定期更换网络密钥。
-- 客户端开源，授权校验可被绕过，它属于管理与授权机制，不是强 DRM。
+- 管理界面只监听 `127.0.0.1`，并使用随机 token 保护；网络配置（含 EasyTier 网络密钥）保存在本机 `config.json`（Windows 为 `%APPDATA%\EasyTierRemote`，Linux 为 `~/.config/EasyTierRemote`），请妥善保管。
+- 客户端是开源的，网络配置保存在本机；它不是权限控制系统。
 - 自编译的 exe 没有代码签名，Windows SmartScreen 可能提示“未知发布者”。
 
 ## 已知限制

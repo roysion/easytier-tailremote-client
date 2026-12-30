@@ -22,34 +22,32 @@
     <div id="toast" class="toast"></div>
 
     <section class="card">
-      <h2>授权</h2>
+      <h2>EasyTier 网络设置</h2>
+      <div class="grid">
+        <div>
+          <div class="label">网络名称（必填）</div>
+          <input id="net-name" type="text" placeholder="例如 my-net">
+        </div>
+        <div>
+          <div class="label">网络密钥</div>
+          <input id="net-secret" type="password" placeholder="与其它节点一致">
+        </div>
+        <div>
+          <div class="label">虚拟 IPv4（留空=DHCP）</div>
+          <input id="net-ipv4" type="text" placeholder="例如 10.144.144.10/24">
+        </div>
+        <div>
+          <div class="label">虚拟主机名（留空=系统主机名）</div>
+          <input id="net-hostname" type="text" placeholder="例如 office-pc">
+        </div>
+      </div>
+      <div class="label">对端地址（每行一个或逗号分隔，例如 tcp://public.easytier.top:11010）</div>
+      <textarea id="net-peers" rows="3"></textarea>
+      <div class="label">监听地址（每行一个或逗号分隔，留空=默认 tcp/udp 11010）</div>
+      <input id="net-listeners" type="text" placeholder="tcp://0.0.0.0:11010,udp://0.0.0.0:11010">
       <div class="row">
-        <div class="grow">
-          <div class="label">本机硬件码（申请码）</div>
-          <div class="mono" id="hwid">—</div>
-        </div>
-        <button class="btn ghost" id="copy-hwid">复制</button>
-      </div>
-
-      <div id="license-active" class="hidden">
-        <div class="grid">
-          <div><div class="label">授权名称</div><div id="lic-name">—</div></div>
-          <div><div class="label">EasyTier 网络</div><div id="lic-network">—</div></div>
-          <div><div class="label">到期时间</div><div id="lic-expires">—</div></div>
-        </div>
-        <div class="row">
-          <button class="btn danger" id="deactivate">清除授权</button>
-        </div>
-      </div>
-
-      <div id="license-inactive">
-        <div class="label">粘贴授权码</div>
-        <textarea id="license-code" rows="3" placeholder="ETL1.…"></textarea>
-        <div class="row">
-          <button class="btn primary" id="activate">激活</button>
-          <span id="license-error" class="error"></span>
-        </div>
-        <p class="muted">把上面的硬件码发给管理员；管理员在 GitHub 签发授权码后，把授权码粘贴到这里激活。授权码内含 EasyTier 网络配置，无需再手动填写。</p>
+        <button class="btn primary" id="save-network">保存网络配置</button>
+        <span class="muted" id="network-hint">保存后会生成 easytier.toml；已运行的服务需重启后生效。</span>
       </div>
     </section>
 

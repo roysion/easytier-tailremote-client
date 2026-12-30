@@ -13,6 +13,7 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 
 	"github.com/roysion/easytier-tailremote-client/internal/app"
+	"github.com/roysion/easytier-tailremote-client/internal/config"
 	"github.com/roysion/easytier-tailremote-client/internal/webui"
 )
 
@@ -27,8 +28,7 @@ type Server struct {
 func New(a *app.App) *Server {
 	s := &Server{App: a, Token: randToken(), mux: http.NewServeMux()}
 	s.mux.HandleFunc("/api/state", s.handleState)
-	s.mux.HandleFunc("/api/activate", s.handleActivate)
-	s.mux.HandleFunc("/api/deactivate", s.handleDeactivate)
+	s.mux.HandleFunc("/api/network", s.handleNetwork)
 	s.mux.HandleFunc("/api/easytier/start", s.handleETStart)
 	s.mux.HandleFunc("/api/easytier/stop", s.handleETStop)
 	s.mux.HandleFunc("/api/tailremote/start", s.handleTRStart)
@@ -92,32 +92,18 @@ func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.App.State())
 }
 
-func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleNetwork(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeErr(w, http.StatusMethodNotAllowed, "仅支持 POST")
 		return
 	}
-	var req struct {
-		Code string `json:"code"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	var net config.NetworkConfig
+	if err := json.NewDecoder(r.Body).Decode(&net); err != nil {
 		writeErr(w, http.StatusBadRequest, "请求格式错误")
 		return
 	}
-	if err := s.App.Activate(req.Code); err != nil {
+	if err := s.App.SetNetwork(&net); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, s.App.State())
-}
-
-func (s *Server) handleDeactivate(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeErr(w, http.StatusMethodNotAllowed, "仅支持 POST")
-		return
-	}
-	if err := s.App.Deactivate(); err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, s.App.State())

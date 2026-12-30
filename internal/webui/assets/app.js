@@ -3,6 +3,7 @@ const $ = (id) => document.getElementById(id);
 let state = null;
 let busy = false;
 let lastQR = "";
+let networkDirty = false;
 
 async function api(path, body) {
   const res = await fetch(path, {
@@ -45,32 +46,48 @@ function esc(s) {
   }[c]));
 }
 
+function splitList(text) {
+  return String(text || "")
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function isEditingNetwork() {
+  const a = document.activeElement;
+  return a && a.id && a.id.startsWith("net-");
+}
+
+function fillNetwork(net) {
+  if (networkDirty || isEditingNetwork()) return;
+  $("net-name").value = net.network_name || "";
+  $("net-secret").value = net.network_secret || "";
+  $("net-ipv4").value = net.ipv4 || "";
+  $("net-hostname").value = net.hostname || "";
+  $("net-peers").value = (net.peers || []).join("\n");
+  $("net-listeners").value = (net.listeners || []).join(",");
+}
+
 function render(s) {
   state = s;
   setText("version", `v${s.version} · ${s.platform}`);
 
   const badges = [
-    `<span class="badge ${s.license.activated ? "ok" : "bad"}">${s.license.activated ? "已授权" : "未授权"}</span>`,
+    `<span class="badge ${s.network.configured ? "ok" : "bad"}">${s.network.configured ? "网络已配置" : "未配置网络"}</span>`,
     `<span class="badge ${s.easytier.running ? "ok" : "bad"}">EasyTier ${s.easytier.running ? "运行中" : "未运行"}</span>`,
     `<span class="badge ${s.tailremote.running ? "ok" : "bad"}">TailRemote ${s.tailremote.running ? "运行中" : "未运行"}</span>`,
   ];
   $("badges").innerHTML = badges.join("");
 
-  setText("hwid", s.hwid || s.hwid_error);
-  $("license-active").classList.toggle("hidden", !s.license.activated);
-  $("license-inactive").classList.toggle("hidden", s.license.activated);
-  if (s.license.activated) {
-    setText("lic-name", s.license.name);
-    setText("lic-network", s.license.network_name);
-    setText("lic-expires", s.license.expires_at ? s.license.expires_at.slice(0, 10) : "永久");
-    $("license-error").textContent = "";
-  } else {
-    $("license-error").textContent = s.license.error || "";
-  }
+  fillNetwork(s.network);
 
-  $("et-status").textContent = s.easytier.running
-    ? "运行中"
-    : s.easytier.error || "未运行";
+  if (!s.network.configured) {
+    $("et-status").textContent = "请先在上方填写网络配置并保存";
+  } else {
+    $("et-status").textContent = s.easytier.running
+      ? "运行中"
+      : s.easytier.error || "未运行";
+  }
   $("et-status").className = "status " + (s.easytier.running ? "ok" : "bad");
   setText("et-ip", s.easytier.virtual_ip);
   setText("et-host", s.easytier.hostname);
@@ -130,17 +147,25 @@ async function action(path, body, okMsg) {
   }
 }
 
-$("copy-hwid").onclick = () => {
-  navigator.clipboard.writeText(state?.hwid || "").then(
-    () => toast("已复制硬件码"),
-    () => toast("复制失败，请手动选择复制", true)
-  );
+["net-name", "net-secret", "net-ipv4", "net-hostname", "net-peers", "net-listeners"].forEach((id) => {
+  $(id).addEventListener("input", () => {
+    networkDirty = true;
+  });
+});
+
+$("save-network").onclick = () => {
+  const body = {
+    network_name: $("net-name").value.trim(),
+    network_secret: $("net-secret").value,
+    ipv4: $("net-ipv4").value.trim(),
+    hostname: $("net-hostname").value.trim(),
+    peers: splitList($("net-peers").value),
+    listeners: splitList($("net-listeners").value),
+  };
+  networkDirty = false;
+  action("/api/network", body, "网络配置已保存");
 };
-$("activate").onclick = () =>
-  action("/api/activate", { code: $("license-code").value }, "授权已激活");
-$("deactivate").onclick = () => {
-  if (confirm("确定清除本机授权？")) action("/api/deactivate", {}, "授权已清除");
-};
+
 $("et-start").onclick = () =>
   action("/api/easytier/start", {}, "EasyTier 启动命令已发送");
 $("et-stop").onclick = () =>

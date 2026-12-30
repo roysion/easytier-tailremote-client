@@ -66,8 +66,6 @@ jobs:
           fi
           go build -trimpath -ldflags "$LDFLAGS" \
             -o "dist/${{ matrix.target }}/bin/etr-client${{ matrix.ext }}" ./cmd/etr-client
-          go build -trimpath -ldflags "-s -w" \
-            -o "dist/${{ matrix.target }}/bin/etr-sign${{ matrix.ext }}" ./cmd/etr-sign
 
       - name: Fetch upstream binaries
         shell: bash

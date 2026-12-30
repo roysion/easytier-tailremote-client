@@ -5,12 +5,30 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+// NetworkConfig 是本机 EasyTier 网络配置。
+type NetworkConfig struct {
+	NetworkName   string         `json:"network_name"`
+	NetworkSecret string         `json:"network_secret,omitempty"`
+	Peers         []string       `json:"peers,omitempty"`
+	IPv4          string         `json:"ipv4,omitempty"`
+	Hostname      string         `json:"hostname,omitempty"`
+	Listeners     []string       `json:"listeners,omitempty"`
+	RPCPort       int            `json:"rpc_port,omitempty"`
+	Flags         map[string]any `json:"flags,omitempty"`
+}
+
+// Configured 判断网络配置是否已填写。
+func (n *NetworkConfig) Configured() bool {
+	return n != nil && strings.TrimSpace(n.NetworkName) != ""
+}
 
 // Local 是本地配置文件内容。
 type Local struct {
-	// License 是最后一次成功激活的授权码。
-	License string `json:"license,omitempty"`
+	// Network 是本机 EasyTier 网络配置。
+	Network *NetworkConfig `json:"network,omitempty"`
 	// AutoStartClient 控制客户端自身登录后自启。
 	AutoStartClient bool `json:"autostart_client"`
 	// AutoStartEasyTier 控制 EasyTier 开机服务。

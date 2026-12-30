@@ -6,11 +6,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/roysion/easytier-tailremote-client/internal/license"
+	"github.com/roysion/easytier-tailremote-client/internal/config"
 )
 
-// RenderConfig 根据授权中的网络配置生成 EasyTier TOML 配置。
-func RenderConfig(net *license.NetworkConfig, defaultHostname string) string {
+// RenderConfig 根据本机网络配置生成 EasyTier TOML 配置。
+func RenderConfig(net *config.NetworkConfig, defaultHostname string) string {
 	var b strings.Builder
 	hostname := net.Hostname
 	if hostname == "" {

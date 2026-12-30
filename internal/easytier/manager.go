@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/roysion/easytier-tailremote-client/internal/license"
+	"github.com/roysion/easytier-tailremote-client/internal/config"
 )
 
 // Peer 是在线节点信息。
@@ -73,7 +73,7 @@ func findBinary(name string) string {
 }
 
 // WriteConfig 写入 EasyTier TOML 配置。
-func (m *Manager) WriteConfig(net *license.NetworkConfig, defaultHostname string) error {
+func (m *Manager) WriteConfig(net *config.NetworkConfig, defaultHostname string) error {
 	cfg := RenderConfig(net, defaultHostname)
 	return os.WriteFile(m.ConfigPath, []byte(cfg), 0o600)
 }

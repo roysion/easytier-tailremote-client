@@ -191,13 +191,20 @@ h2 {
   border-color: #fecaca;
 }
 
-textarea {
+textarea,
+input[type="text"],
+input[type="password"] {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 10px;
-  font-family: var(--mono);
+  font-family: inherit;
   font-size: 13px;
+  box-sizing: border-box;
+}
+
+textarea {
+  font-family: var(--mono);
   resize: vertical;
 }
 

@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/roysion/easytier-tailremote-client/internal/license"
+	"github.com/roysion/easytier-tailremote-client/internal/config"
 )
 
 func TestRenderConfig(t *testing.T) {
-	net := &license.NetworkConfig{
+	net := &config.NetworkConfig{
 		NetworkName:   "my-net",
 		NetworkSecret: "s3cret",
 		Peers:         []string{"tcp://public.easytier.top:11010"},
@@ -35,7 +35,7 @@ func TestRenderConfig(t *testing.T) {
 }
 
 func TestRenderConfigDHCP(t *testing.T) {
-	net := &license.NetworkConfig{NetworkName: "n"}
+	net := &config.NetworkConfig{NetworkName: "n"}
 	out := RenderConfig(net, "host")
 	if !strings.Contains(out, "dhcp = true") {
 		t.Errorf("expected dhcp = true\n%s", out)
