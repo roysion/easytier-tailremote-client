@@ -210,7 +210,7 @@ func (a *App) State() State {
 	if tr != nil {
 		st.TailRemote.DirectEnabled = tr.Direct.Enabled
 		st.TailRemote.DirectPort = tr.Direct.Port
-		st.TailRemote.URL = a.TR.DirectURL(easytier.StripCIDR(et.VirtualIP))
+		st.TailRemote.URL = a.TR.URLFor(tr, easytier.StripCIDR(et.VirtualIP))
 	}
 	st.Autostart = AutostartInfo{
 		Client:     autostart.ClientEnabled(),
