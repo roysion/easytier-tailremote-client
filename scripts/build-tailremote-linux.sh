@@ -55,6 +55,9 @@ git clone --depth 1 --branch v2.5.1-x11.1 https://github.com/iamcheyan/tailremot
 sed -i 's/ -Werror//' /tmp/tailremote/linux/CMakeLists.txt
 
 python3 - <<'PYPATCH'
+import glob
+import re
+
 # 1) libX11 < 1.7 没有 XSetIOErrorExitHandler，回退到旧的 XSetIOErrorHandler
 p = "/tmp/tailremote/linux/src/capture/tr_capture_x11_virtual.c"
 s = open(p).read()
@@ -62,14 +65,12 @@ old = "    if (display) XSetIOErrorExitHandler(display, dispatch_x_io_exit, NULL
 new = """#if defined(XLIB_MAJOR_VERSION) && (XLIB_MAJOR_VERSION > 1 || (XLIB_MAJOR_VERSION == 1 && XLIB_MINOR_VERSION >= 7))
     if (display) XSetIOErrorExitHandler(display, dispatch_x_io_exit, NULL);
 #else
-    /* libX11 < 1.7（Debian 10 / 麒麟 V10 / 统信 UOS 20）没有 XSetIOErrorExitHandler */
     if (display) XSetIOErrorHandler(dispatch_x_io_error);
     (void)dispatch_x_io_exit;
 #endif"""
 if old not in s:
     raise SystemExit("未找到 XSetIOErrorExitHandler 调用，请检查 fork 版本")
-s = s.replace(old, new)
-open(p, "w").write(s)
+open(p, "w").write(s.replace(old, new))
 
 # 2) 旧版 libdrm/内核头没有 hdr_output_metadata：禁用 HDR 检测
 p = "/tmp/tailremote/linux/src/capture/drm/tr_capture_hdr_display.c"
@@ -136,26 +137,31 @@ if old_conn_ret not in s:
 s = s.replace(old_conn_ret, new_conn_ret)
 open(p, "w").write(s)
 
-# 3) 旧版 wayland 的 wl_output_listener 没有 name/description
-p = "/tmp/tailremote/linux/src/capture/tr_capture_displays.c"
-s = open(p).read()
-old = """    .scale       = disp_wl_scale,
-    .name        = disp_wl_name,
-    .description = disp_wl_description,
-};"""
-new = """    .scale       = disp_wl_scale,
-#ifdef WL_OUTPUT_NAME_SINCE_VERSION
-    .name        = disp_wl_name,
-#endif
-#ifdef WL_OUTPUT_DESCRIPTION_SINCE_VERSION
-    .description = disp_wl_description,
-#endif
-};"""
-if old not in s:
-    raise SystemExit("未找到 wl_output_listener，请检查 fork 版本")
-s = s.replace(old, new)
-open(p, "w").write(s)
-print("已应用国产系统兼容补丁")
+# 3) 旧版 wayland（< 1.20）的 wl_output_listener / wl_seat_listener 没有 name/description
+def guard(text, struct_name, members):
+    pattern = re.compile(r'(struct ' + struct_name + r'\s+\w+\s*=\s*\{)(.*?)(\n\};)', re.S)
+
+    def repl(m):
+        head, body, tail = m.group(1), m.group(2), m.group(3)
+        for member, macro in members:
+            body = re.sub(
+                r'(?m)^(\s*)\.' + member + r'\s*=.*$',
+                lambda mm, macro=macro: mm.group(1) + "#ifdef " + macro + "\n" + mm.group(0) + "\n" + mm.group(1) + "#endif",
+                body,
+            )
+        return head + body + tail
+
+    return pattern.sub(repl, text)
+
+patched = 0
+for p in glob.glob("/tmp/tailremote/linux/src/**/*.c", recursive=True):
+    s = open(p).read()
+    s2 = guard(s, "wl_output_listener", [("name", "WL_OUTPUT_NAME_SINCE_VERSION"), ("description", "WL_OUTPUT_DESCRIPTION_SINCE_VERSION")])
+    s2 = guard(s2, "wl_seat_listener", [("name", "WL_SEAT_NAME_SINCE_VERSION")])
+    if s2 != s:
+        open(p, "w").write(s2)
+        patched += 1
+print(f"已应用国产系统兼容补丁（Wayland 监听器：{patched} 个文件）")
 PYPATCH
 
 cmake -S /tmp/tailremote/linux -B /tmp/tailremote/linux/build -G Ninja \
