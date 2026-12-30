@@ -10,6 +10,10 @@ if [[ "$TARGET" == "linux-loong64" ]]; then
 fi
 
 export DEBIAN_FRONTEND=noninteractive
+# Debian 10 已 EOL，软件源迁移到 archive.debian.org
+sed -i -e 's|http://deb.debian.org|http://archive.debian.org|g' -e 's|http://security.debian.org|http://archive.debian.org|g' /etc/apt/sources.list
+sed -i '/buster-updates/d' /etc/apt/sources.list
+echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until
 apt-get update
 apt-get install -y --no-install-recommends \
   build-essential cmake ninja-build pkg-config ca-certificates curl git \

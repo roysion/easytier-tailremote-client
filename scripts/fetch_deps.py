@@ -8,6 +8,13 @@ import sys
 import urllib.request
 import zipfile
 
+# Windows 控制台默认 cp1252，避免打印中文时报 UnicodeEncodeError
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOCK_PATH = os.path.join(ROOT, "deps.lock.json")
 
