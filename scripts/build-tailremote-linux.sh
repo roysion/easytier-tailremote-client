@@ -16,8 +16,8 @@ sed -i '/buster-updates/d' /etc/apt/sources.list
 echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until
 apt-get update
 apt-get install -y --no-install-recommends \
-  build-essential cmake ninja-build pkg-config ca-certificates curl git \
-  libssl-dev libwayland-dev wayland-protocols libdrm-dev \
+  build-essential cmake ninja-build pkg-config ca-certificates curl git perl \
+  libwayland-dev wayland-protocols libdrm-dev \
   libx11-dev libxext-dev libxfixes-dev libxdamage-dev libxrandr-dev libxtst-dev libxss-dev \
   libpam0g-dev libsystemd-dev libxkbcommon-dev libva-dev libgbm-dev libx264-dev \
   xclip python3
@@ -36,35 +36,33 @@ if ! cmake --version | grep -qE 'version 3\.(2[0-9]|[3-9][0-9])'; then
   hash -r
 fi
 
-# OpenSSL 3（Debian 10 只有 1.1；TailRemote 的 TailRTC 要求 OpenSSL 3.0+）
+# OpenSSL 3 静态库（Debian 10 只有 1.1；静态链接避免麒麟/统信缺少 libssl.so.3）
 if [[ "$(pkg-config --modversion openssl 2>/dev/null || true)" != 3.* ]]; then
   cd /tmp
   curl -sSLO https://www.openssl.org/source/openssl-3.0.15.tar.gz
   tar xzf openssl-3.0.15.tar.gz
   cd openssl-3.0.15
-  ./Configure --prefix=/usr/local --openssldir=/usr/local/ssl shared no-tests
+  ./Configure --prefix=/usr/local --openssldir=/usr/local/ssl no-shared no-tests
   make -j"$(nproc)"
   make install_sw
   ldconfig
   cd /tmp
 fi
-export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 
 # 固定使用 fork 的 v2.5.1-x11.1 标签
 git clone --depth 1 --branch v2.5.1-x11.1 https://github.com/iamcheyan/tailremotex11.git /tmp/tailremote
 # gcc 8 可能产生额外警告，去掉 -Werror 以免构建中断
 sed -i 's/ -Werror//' /tmp/tailremote/linux/CMakeLists.txt
 
-# libX11 < 1.7（Debian 10 / 麒麟 V10 / 统信 UOS 20）没有 XSetIOErrorExitHandler，
-# 回退到旧的 XSetIOErrorHandler，保证能在国产系统上运行。
 python3 - <<'PYPATCH'
+# 1) libX11 < 1.7 没有 XSetIOErrorExitHandler，回退到旧的 XSetIOErrorHandler
 p = "/tmp/tailremote/linux/src/capture/tr_capture_x11_virtual.c"
 s = open(p).read()
 old = "    if (display) XSetIOErrorExitHandler(display, dispatch_x_io_exit, NULL);"
 new = """#if defined(XLIB_MAJOR_VERSION) && (XLIB_MAJOR_VERSION > 1 || (XLIB_MAJOR_VERSION == 1 && XLIB_MINOR_VERSION >= 7))
     if (display) XSetIOErrorExitHandler(display, dispatch_x_io_exit, NULL);
 #else
-    /* libX11 < 1.7：回退到全局错误处理器 */
+    /* libX11 < 1.7（Debian 10 / 麒麟 V10 / 统信 UOS 20）没有 XSetIOErrorExitHandler */
     if (display) XSetIOErrorHandler(dispatch_x_io_error);
     (void)dispatch_x_io_exit;
 #endif"""
@@ -72,12 +70,99 @@ if old not in s:
     raise SystemExit("未找到 XSetIOErrorExitHandler 调用，请检查 fork 版本")
 s = s.replace(old, new)
 open(p, "w").write(s)
-print("已应用 libX11 < 1.7 兼容补丁")
+
+# 2) 旧版 libdrm/内核头没有 hdr_output_metadata：禁用 HDR 检测
+p = "/tmp/tailremote/linux/src/capture/drm/tr_capture_hdr_display.c"
+s = open(p).read()
+old_inc = "#include <drm.h>\n#include <drm_mode.h>\n"
+new_inc = """#include <drm.h>
+#include <drm_mode.h>
+#if defined(__has_include)
+#if __has_include(<drm/hdmi.h>)
+#include <drm/hdmi.h>
+#else
+#define TR_NO_HDR_METADATA 1
+#endif
+#else
+#define TR_NO_HDR_METADATA 1
+#endif
+"""
+if old_inc not in s:
+    raise SystemExit("未找到 drm include，请检查 fork 版本")
+s = s.replace(old_inc, new_inc)
+old_fn = """bool tr_capture_hdr_metadata(const void *data, size_t size) {
+    struct hdr_output_metadata metadata;"""
+new_fn = """bool tr_capture_hdr_metadata(const void *data, size_t size) {
+#ifdef TR_NO_HDR_METADATA
+    (void)data;
+    (void)size;
+    return false;
+#else
+    struct hdr_output_metadata metadata;"""
+if old_fn not in s:
+    raise SystemExit("未找到 tr_capture_hdr_metadata，请检查 fork 版本")
+s = s.replace(old_fn, new_fn)
+old_ret = """    return metadata.metadata_type == 0 && metadata.hdmi_metadata_type1.metadata_type == 0 &&
+           metadata.hdmi_metadata_type1.eotf == 2;
+}"""
+new_ret = """    return metadata.metadata_type == 0 && metadata.hdmi_metadata_type1.metadata_type == 0 &&
+           metadata.hdmi_metadata_type1.eotf == 2;
+#endif
+}"""
+if old_ret not in s:
+    raise SystemExit("未找到 tr_capture_hdr_metadata 返回，请检查 fork 版本")
+s = s.replace(old_ret, new_ret)
+old_conn = """static bool connector_hdr(int fd, uint32_t id) {
+    struct drm_set_client_cap cap = {.capability = DRM_CLIENT_CAP_ATOMIC, .value = 1};"""
+new_conn = """static bool connector_hdr(int fd, uint32_t id) {
+#ifdef TR_NO_HDR_METADATA
+    (void)fd;
+    (void)id;
+    return false;
+#else
+    struct drm_set_client_cap cap = {.capability = DRM_CLIENT_CAP_ATOMIC, .value = 1};"""
+if old_conn not in s:
+    raise SystemExit("未找到 connector_hdr，请检查 fork 版本")
+s = s.replace(old_conn, new_conn)
+old_conn_ret = """    return ioctl(fd, DRM_IOCTL_MODE_GETPROPBLOB, &blob) == 0 &&
+           tr_capture_hdr_metadata(&metadata, blob.length);
+}"""
+new_conn_ret = """    return ioctl(fd, DRM_IOCTL_MODE_GETPROPBLOB, &blob) == 0 &&
+           tr_capture_hdr_metadata(&metadata, blob.length);
+#endif
+}"""
+if old_conn_ret not in s:
+    raise SystemExit("未找到 connector_hdr 返回，请检查 fork 版本")
+s = s.replace(old_conn_ret, new_conn_ret)
+open(p, "w").write(s)
+
+# 3) 旧版 wayland 的 wl_output_listener 没有 name/description
+p = "/tmp/tailremote/linux/src/capture/tr_capture_displays.c"
+s = open(p).read()
+old = """    .scale       = disp_wl_scale,
+    .name        = disp_wl_name,
+    .description = disp_wl_description,
+};"""
+new = """    .scale       = disp_wl_scale,
+#ifdef WL_OUTPUT_NAME_SINCE_VERSION
+    .name        = disp_wl_name,
+#endif
+#ifdef WL_OUTPUT_DESCRIPTION_SINCE_VERSION
+    .description = disp_wl_description,
+#endif
+};"""
+if old not in s:
+    raise SystemExit("未找到 wl_output_listener，请检查 fork 版本")
+s = s.replace(old, new)
+open(p, "w").write(s)
+print("已应用国产系统兼容补丁")
 PYPATCH
 
 cmake -S /tmp/tailremote/linux -B /tmp/tailremote/linux/build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH=/usr/local \
+  -DOPENSSL_ROOT_DIR=/usr/local \
+  -DOPENSSL_USE_STATIC_LIBS=ON \
   -DTAILREMOTE_VERSION=2.5.1-x11.1
 cmake --build /tmp/tailremote/linux/build -j"$(nproc)"
 
