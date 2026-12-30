@@ -28,9 +28,10 @@ def main():
                     for dp, _, files in os.walk(full):
                         for f in files:
                             p = os.path.join(dp, f)
-                            z.write(p, os.path.join(root_name, os.path.relpath(p, bin_dir)))
+                            arc = root_name + "/" + os.path.relpath(p, bin_dir).replace(os.sep, "/")
+                            z.write(p, arc)
                 else:
-                    z.write(full, os.path.join(root_name, name))
+                    z.write(full, root_name + "/" + name)
             for extra in EXTRA_FILES:
                 p = os.path.join(ROOT, extra)
                 if os.path.exists(p):
