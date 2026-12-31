@@ -4,6 +4,7 @@ let state = null;
 let busy = false;
 let lastQR = "";
 let networkDirty = false;
+let autostartDirty = false;
 
 async function api(path, body) {
   const res = await fetch(path, {
@@ -120,9 +121,11 @@ function render(s) {
     }
   }
 
-  $("as-client").checked = s.autostart.client;
-  $("as-easytier").checked = s.autostart.easytier;
-  $("as-tailremote").checked = s.autostart.tailremote;
+  if (!autostartDirty) {
+    $("as-client").checked = s.autostart.client;
+    $("as-easytier").checked = s.autostart.easytier;
+    $("as-tailremote").checked = s.autostart.tailremote;
+  }
 }
 
 async function refresh() {
@@ -174,7 +177,14 @@ $("tr-start").onclick = () =>
   action("/api/tailremote/start", {}, "TailRemote 已启动");
 $("tr-stop").onclick = () =>
   action("/api/tailremote/stop", {}, "TailRemote 已停止");
-$("save-autostart").onclick = () =>
+["as-client", "as-easytier", "as-tailremote"].forEach((id) => {
+  $(id).addEventListener("change", () => {
+    autostartDirty = true;
+  });
+});
+
+$("save-autostart").onclick = () => {
+  autostartDirty = false;
   action(
     "/api/autostart",
     {
@@ -184,6 +194,7 @@ $("save-autostart").onclick = () =>
     },
     "开机启动设置已保存"
   );
+};
 $("copy-url").onclick = () => {
   navigator.clipboard.writeText(state?.tailremote?.url || "").then(
     () => toast("已复制访问地址"),

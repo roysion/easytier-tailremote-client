@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import urllib.request
 import zipfile
 
@@ -43,7 +44,9 @@ def download(url, dest):
         shutil.copyfileobj(resp, f)
 
 
-def fetch_verified(url, expected, cache_dir="/tmp/etr-deps"):
+def fetch_verified(url, expected, cache_dir=None):
+    if cache_dir is None:
+        cache_dir = os.path.join(tempfile.gettempdir(), "etr-deps")
     os.makedirs(cache_dir, exist_ok=True)
     path = os.path.join(cache_dir, url.rsplit("/", 1)[-1])
     if not os.path.exists(path) or sha256(path) != expected:

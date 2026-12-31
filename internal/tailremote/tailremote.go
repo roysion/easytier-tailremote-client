@@ -2,6 +2,7 @@
 package tailremote
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,9 +12,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
+
+// UserUnitName 是 Linux 下 TailRemote 用户服务的名称。
+const UserUnitName = "easytier-remote-tailremote.service"
 
 // Status 是 TailRemote 运行状态（Linux 来自本地 /api/status，Windows 来自 `TailRemote.exe status`）。
 type Status struct {
@@ -34,6 +40,9 @@ type Manager struct {
 	ExePath    string
 	HostPort   int
 	DirectPort int
+
+	mu  sync.Mutex
+	pid int // Linux 下通过 up 回退启动的进程 PID
 }
 
 // New 创建 TailRemote 管理器。
@@ -103,12 +112,14 @@ func (m *Manager) statusFromHTTP() (*Status, error) {
 }
 
 // statusFromCLI 解析 `TailRemote.exe status` 的 Key: Value 输出。
-// Windows 版本地 API 需要本地 Key，走 CLI 更稳妥。
+// Windows 版本地 API 需要本地 Key，走 CLI 更稳妥；带超时避免卡死。
 func (m *Manager) statusFromCLI() (*Status, error) {
 	if m.ExePath == "" {
 		return nil, fmt.Errorf("未找到 TailRemote 程序")
 	}
-	out, err := exec.Command(m.ExePath, "status").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, m.ExePath, "status").Output()
 	if err != nil {
 		return nil, fmt.Errorf("TailRemote 未运行")
 	}
@@ -152,6 +163,26 @@ func tokenFromURL(s string) string {
 		return strings.TrimPrefix(u.Path, "/t/")
 	}
 	return ""
+}
+
+func userUnitPath() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = "."
+	}
+	return filepath.Join(home, ".config", "systemd", "user", UserUnitName)
+}
+
+func (m *Manager) unitInstalled() bool {
+	_, err := os.Stat(userUnitPath())
+	return err == nil
+}
+
+func (m *Manager) systemctlUser(args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	full := append([]string{"--user"}, args...)
+	return exec.CommandContext(ctx, "systemctl", full...).CombinedOutput()
 }
 
 // EnsureRunning 确保 TailRemote 主机在运行。
@@ -199,13 +230,25 @@ func (m *Manager) launchWindows() error {
 }
 
 func (m *Manager) startLinux() error {
-	out, err := exec.Command(m.ExePath, "start").CombinedOutput()
+	// 优先使用本客户端安装的用户服务；失败则回退到 CLI
+	if m.unitInstalled() {
+		if _, err := m.systemctlUser("start", UserUnitName); err == nil {
+			return nil
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, m.ExePath, "start").CombinedOutput()
 	if err != nil {
-		// 没有安装 systemd 用户服务时，回退到前台 up 模式
-		cmd := exec.Command(m.ExePath, "up", "--port", "7442", "--direct", "--no-serve")
+		// 没有安装 systemd 用户服务时，回退到前台 up 模式，并记录 PID 以便停止
+		cmd := exec.Command(m.ExePath, "up", "--port", strconv.Itoa(m.HostPort), "--direct", "--no-serve")
 		cmd.Env = os.Environ()
 		cmd.SysProcAttr = detachedAttr()
 		if e := cmd.Start(); e == nil {
+			m.mu.Lock()
+			m.pid = cmd.Process.Pid
+			m.mu.Unlock()
 			go func() { _ = cmd.Wait() }()
 			return nil
 		}
@@ -222,7 +265,9 @@ func (m *Manager) EnableDirect(port int) error {
 	if port == 0 {
 		port = m.DirectPort
 	}
-	out, err := exec.Command(m.ExePath, "direct", "on", "--port", fmt.Sprintf("%d", port)).CombinedOutput()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, m.ExePath, "direct", "on", "--port", fmt.Sprintf("%d", port)).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("开启 TailRemote 直连模式失败：%v: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -241,8 +286,34 @@ func (m *Manager) Stop() error {
 	if m.ExePath == "" {
 		return fmt.Errorf("未找到 TailRemote 程序")
 	}
-	out, err := exec.Command(m.ExePath, "stop").CombinedOutput()
+	if runtime.GOOS == "linux" && m.unitInstalled() {
+		if out, err := m.systemctlUser("stop", UserUnitName); err != nil {
+			return fmt.Errorf("停止 TailRemote 用户服务失败：%v: %s", err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, m.ExePath, "stop").CombinedOutput()
 	if err != nil {
+		if runtime.GOOS == "windows" {
+			// 便携模式（--tray）下 stop 可能无效，兜底结束进程
+			_ = exec.Command("taskkill", "/IM", "TailRemote.exe", "/F").Run()
+			return nil
+		}
+		m.mu.Lock()
+		pid := m.pid
+		m.mu.Unlock()
+		if pid > 0 {
+			if p, e := os.FindProcess(pid); e == nil {
+				_ = p.Kill()
+				m.mu.Lock()
+				m.pid = 0
+				m.mu.Unlock()
+				return nil
+			}
+		}
 		return fmt.Errorf("停止 TailRemote 失败：%v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil

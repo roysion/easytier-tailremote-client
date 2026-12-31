@@ -1,6 +1,7 @@
 package easytier
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/roysion/easytier-tailremote-client/internal/config"
 )
@@ -40,8 +42,9 @@ type Manager struct {
 	ConfigPath string
 	RPCPort    int
 
-	mu    sync.Mutex
-	child *exec.Cmd
+	mu      sync.Mutex
+	child   *exec.Cmd
+	running bool
 }
 
 // New 创建 EasyTier 管理器并查找随包附带的二进制。
@@ -85,7 +88,7 @@ func (m *Manager) Spawn() error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.child != nil && m.child.ProcessState == nil {
+	if m.running {
 		return nil
 	}
 	logDir := filepath.Join(m.DataDir, "logs")
@@ -105,9 +108,13 @@ func (m *Manager) Spawn() error {
 		return fmt.Errorf("启动 easytier-core 失败：%w", err)
 	}
 	m.child = cmd
+	m.running = true
 	go func() {
 		_ = cmd.Wait()
 		logFile.Close()
+		m.mu.Lock()
+		m.running = false
+		m.mu.Unlock()
 	}()
 	return nil
 }
@@ -119,15 +126,19 @@ func (m *Manager) Kill() {
 	if m.child != nil && m.child.Process != nil {
 		_ = m.child.Process.Kill()
 	}
+	m.running = false
 }
 
-// Status 通过 easytier-cli 查询运行状态。
+// Status 通过 easytier-cli 查询运行状态（带超时，避免界面被卡住）。
 func (m *Manager) Status() Status {
 	if m.CLIPath == "" {
 		return Status{Error: "未找到 easytier-cli"}
 	}
-	args := []string{"-p", fmt.Sprintf("127.0.0.1:%d", m.RPCPort), "-o", "json"}
-	out, err := exec.Command(m.CLIPath, append(args, "node")...).Output()
+	base := []string{"-p", fmt.Sprintf("127.0.0.1:%d", m.RPCPort), "-o", "json"}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, m.CLIPath, append(append([]string{}, base...), "node")...).Output()
 	if err != nil {
 		return Status{Error: "EasyTier 未运行"}
 	}
@@ -141,7 +152,10 @@ func (m *Manager) Status() Status {
 		VirtualIP: getString(obj, "ipv4_addr"),
 		Version:   getString(obj, "version"),
 	}
-	if pout, err := exec.Command(m.CLIPath, append(args, "peer")...).Output(); err == nil {
+
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel2()
+	if pout, err := exec.CommandContext(ctx2, m.CLIPath, append(append([]string{}, base...), "peer")...).Output(); err == nil {
 		st.Peers = parsePeers(pout)
 	}
 	return st
@@ -220,7 +234,7 @@ func getString(m map[string]any, keys ...string) string {
 	return ""
 }
 
-// PeerHost 返回用于显示的节点名。
+// Display 返回用于显示的节点名。
 func (p Peer) Display() string {
 	if p.Hostname != "" {
 		return p.Hostname

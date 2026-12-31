@@ -7,8 +7,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io/fs"
+	"net"
 	"net/http"
 	"strconv"
+	"strings"
 
 	qrcode "github.com/skip2/go-qrcode"
 
@@ -97,12 +99,18 @@ func (s *Server) handleNetwork(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusMethodNotAllowed, "仅支持 POST")
 		return
 	}
-	var net config.NetworkConfig
-	if err := json.NewDecoder(r.Body).Decode(&net); err != nil {
+	var cfg config.NetworkConfig
+	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
 		writeErr(w, http.StatusBadRequest, "请求格式错误")
 		return
 	}
-	if err := s.App.SetNetwork(&net); err != nil {
+	if v := strings.TrimSpace(cfg.IPv4); v != "" {
+		if _, _, err := net.ParseCIDR(v); err != nil && net.ParseIP(v) == nil {
+			writeErr(w, http.StatusBadRequest, "虚拟 IPv4 格式错误，例如 10.126.126.100/24")
+			return
+		}
+	}
+	if err := s.App.SetNetwork(&cfg); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -216,4 +224,3 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 func writeErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }
-

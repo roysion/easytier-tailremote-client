@@ -4,17 +4,27 @@
 package autostart
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/roysion/easytier-tailremote-client/internal/tailremote"
 )
 
 const (
 	unitPath = "/etc/systemd/system/easytier-remote.service"
 	unitName = "easytier-remote.service"
 )
+
+func runSystemctl(args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "systemctl", args...).CombinedOutput()
+}
 
 // InstallService 写入 systemd 服务并启用（需要 root 权限）。
 func InstallService(corePath, configPath, _ string) error {
@@ -25,7 +35,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=%s -c %s
+ExecStart="%s" -c "%s"
 Restart=on-failure
 RestartSec=5
 
@@ -35,10 +45,10 @@ WantedBy=multi-user.target
 	if err := os.WriteFile(unitPath, []byte(unit), 0o644); err != nil {
 		return fmt.Errorf("写入 systemd 服务失败：%w", err)
 	}
-	if out, err := exec.Command("systemctl", "daemon-reload").CombinedOutput(); err != nil {
+	if out, err := runSystemctl("daemon-reload"); err != nil {
 		return fmt.Errorf("systemctl daemon-reload 失败：%v: %s", err, out)
 	}
-	if out, err := exec.Command("systemctl", "enable", "--now", unitName).CombinedOutput(); err != nil {
+	if out, err := runSystemctl("enable", "--now", unitName); err != nil {
 		return fmt.Errorf("启用 EasyTier 服务失败：%v: %s", err, out)
 	}
 	return nil
@@ -46,11 +56,11 @@ WantedBy=multi-user.target
 
 // RemoveService 停止并删除 systemd 服务（需要 root 权限）。
 func RemoveService() error {
-	_ = exec.Command("systemctl", "disable", "--now", unitName).Run()
+	_, _ = runSystemctl("disable", "--now", unitName)
 	if err := os.Remove(unitPath); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	_ = exec.Command("systemctl", "daemon-reload").Run()
+	_, _ = runSystemctl("daemon-reload")
 	return nil
 }
 
@@ -62,7 +72,7 @@ func ServiceInstalled() bool {
 
 // StartService 启动 EasyTier 服务（需要 root 权限）。
 func StartService() error {
-	out, err := exec.Command("systemctl", "start", unitName).CombinedOutput()
+	out, err := runSystemctl("start", unitName)
 	if err != nil {
 		return fmt.Errorf("启动 EasyTier 服务失败：%v: %s", err, out)
 	}
@@ -71,7 +81,7 @@ func StartService() error {
 
 // StopService 停止 EasyTier 服务（需要 root 权限）。
 func StopService() error {
-	out, err := exec.Command("systemctl", "stop", unitName).CombinedOutput()
+	out, err := runSystemctl("stop", unitName)
 	if err != nil {
 		return fmt.Errorf("停止 EasyTier 服务失败：%v: %s", err, out)
 	}
@@ -122,38 +132,66 @@ func ClientEnabled() bool {
 	return err == nil
 }
 
-func tailRemoteUnit() string {
-	for _, unit := range []string{"tailremote-x11.service", "tailremote-host.service"} {
-		if exec.Command("systemctl", "--user", "cat", unit).Run() == nil {
-			return unit
-		}
+func tailRemoteUnitPath() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = "."
 	}
-	return "tailremote-host.service"
+	return filepath.Join(home, ".config", "systemd", "user", tailremote.UserUnitName)
 }
 
-// EnableTailRemote 启用 TailRemote 用户服务。
-func EnableTailRemote(_ string) error {
-	out, err := exec.Command("systemctl", "--user", "enable", tailRemoteUnit()).CombinedOutput()
-	if err != nil {
+func tailRemoteUnitContent(exePath string) string {
+	return fmt.Sprintf(`[Unit]
+Description=TailRemote Host (EasyTier Remote)
+After=graphical-session.target
+
+[Service]
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=%%h/.Xauthority
+Environment=WAYLAND_DISPLAY=wayland-0
+ExecStart="%s" up --port 7442 --direct --no-serve
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+`, exePath)
+}
+
+// EnableTailRemote 写入并启用 TailRemote 用户服务（随登录启动）。
+func EnableTailRemote(exePath string) error {
+	path := tailRemoteUnitPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, []byte(tailRemoteUnitContent(exePath)), 0o644); err != nil {
+		return fmt.Errorf("写入 TailRemote 用户服务失败：%w", err)
+	}
+	if out, err := runSystemctl("--user", "daemon-reload"); err != nil {
+		return fmt.Errorf("systemctl --user daemon-reload 失败：%v: %s", err, strings.TrimSpace(string(out)))
+	}
+	if out, err := runSystemctl("--user", "enable", "--now", tailremote.UserUnitName); err != nil {
 		return fmt.Errorf("启用 TailRemote 自启失败：%v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
 
-// DisableTailRemote 禁用 TailRemote 用户服务。
+// DisableTailRemote 停止并删除 TailRemote 用户服务。
 func DisableTailRemote() error {
-	for _, unit := range []string{"tailremote-x11.service", "tailremote-host.service"} {
-		_ = exec.Command("systemctl", "--user", "disable", unit).Run()
+	_, _ = runSystemctl("--user", "disable", "--now", tailremote.UserUnitName)
+	if err := os.Remove(tailRemoteUnitPath()); err != nil && !os.IsNotExist(err) {
+		return err
 	}
+	_, _ = runSystemctl("--user", "daemon-reload")
 	return nil
 }
 
 // TailRemoteEnabled 判断 TailRemote 用户服务是否已启用。
 func TailRemoteEnabled() bool {
-	for _, unit := range []string{"tailremote-x11.service", "tailremote-host.service"} {
-		if exec.Command("systemctl", "--user", "is-enabled", unit).Run() == nil {
-			return true
-		}
+	if _, err := os.Stat(tailRemoteUnitPath()); err != nil {
+		return false
 	}
-	return false
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "systemctl", "--user", "is-enabled", "--quiet", tailremote.UserUnitName).Run() == nil
 }

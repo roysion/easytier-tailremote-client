@@ -190,4 +190,9 @@ cmake -S /tmp/tailremote/linux -B /tmp/tailremote/linux/build -G Ninja \
 cmake --build /tmp/tailremote/linux/build --target tailremote -j"$(nproc)"
 
 install -m 755 /tmp/tailremote/linux/build/tailremote "/src/dist/${TARGET}/bin/tailremote"
+# 确认没有链接共享 OpenSSL（麒麟/统信通常没有 libssl.so.3）
+if ldd "/src/dist/${TARGET}/bin/tailremote" 2>/dev/null | grep -qE 'libssl|libcrypto'; then
+  echo "错误：TailRemote 仍链接共享 OpenSSL，请检查静态链接" >&2
+  exit 1
+fi
 echo "TailRemote 已构建：/src/dist/${TARGET}/bin/tailremote"

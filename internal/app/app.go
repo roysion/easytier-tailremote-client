@@ -61,13 +61,13 @@ type AutostartInfo struct {
 
 // State 是 /api/state 的返回内容。
 type State struct {
-	Version   string          `json:"version"`
-	Platform  string          `json:"platform"`
-	Admin     bool            `json:"admin"`
-	Network   NetworkInfo     `json:"network"`
-	EasyTier  EasyTierInfo    `json:"easytier"`
+	Version    string         `json:"version"`
+	Platform   string         `json:"platform"`
+	Admin      bool           `json:"admin"`
+	Network    NetworkInfo    `json:"network"`
+	EasyTier   EasyTierInfo   `json:"easytier"`
 	TailRemote TailRemoteInfo `json:"tailremote"`
-	Autostart AutostartInfo   `json:"autostart"`
+	Autostart  AutostartInfo  `json:"autostart"`
 }
 
 // App 是客户端核心对象。
@@ -300,10 +300,9 @@ func (a *App) SetAutostart(client, easytierOn, tailremoteOn bool) error {
 	}
 	a.mu.Lock()
 	a.Store.Data.AutoStartEasyTier = easytierOn
+	err = a.Store.Save()
 	a.mu.Unlock()
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.Store.Save()
+	return err
 }
 
 func (a *App) installService() error {

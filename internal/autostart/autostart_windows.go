@@ -40,10 +40,9 @@ func InstallService(corePath, configPath, tailRemotePath string) error {
 
 // RemoveService 删除计划任务与防火墙规则（需要管理员权限）。
 func RemoveService() error {
-	cmd := exec.Command("schtasks", "/Delete", "/TN", taskName, "/F")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		// 任务不存在时忽略
-		if !strings.Contains(strings.ToLower(string(out)), "cannot find") {
+	if ServiceInstalled() {
+		cmd := exec.Command("schtasks", "/Delete", "/TN", taskName, "/F")
+		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("删除计划任务失败：%v: %s", err, strings.TrimSpace(string(out)))
 		}
 	}
