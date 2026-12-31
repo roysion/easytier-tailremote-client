@@ -96,6 +96,15 @@ func autostartFile() string {
 	return filepath.Join(home, ".config", "autostart", "easytier-remote.desktop")
 }
 
+// RestartService 重启 EasyTier 服务（需要 root 权限）。
+func RestartService() error {
+	out, err := runSystemctl("restart", unitName)
+	if err != nil {
+		return fmt.Errorf("重启 EasyTier 服务失败：%v: %s", err, out)
+	}
+	return nil
+}
+
 // EnableClient 写入桌面自启项。
 func EnableClient() error {
 	exe, err := os.Executable()

@@ -1,0 +1,24 @@
+name: easytier-tailremote-client
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: roysion
+description: EasyTier + TailRemote integrated client
+license: AGPL-3.0
+contents:
+  - src: dist/${TARGET}/bin
+    dst: /opt/easytier-remote
+    type: tree
+  - src: packaging/linux/easytier-remote.desktop
+    dst: /usr/share/applications/easytier-remote.desktop
+  - src: LICENSE
+    dst: /opt/easytier-remote/LICENSE
+  - src: THIRD_PARTY_NOTICES.md
+    dst: /opt/easytier-remote/THIRD_PARTY_NOTICES.md
+  - src: README.md
+    dst: /opt/easytier-remote/README.md
+  - src: /opt/easytier-remote/etr-client
+    dst: /usr/bin/etr-client
+    type: symlink

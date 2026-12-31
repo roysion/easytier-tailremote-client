@@ -235,6 +235,35 @@ func (a *App) StopEasyTier() error {
 	return nil
 }
 
+// RestartEasyTier 重启 EasyTier（服务模式走提权辅助进程，便携模式直接重启子进程）。
+func (a *App) RestartEasyTier() error {
+	a.mu.RLock()
+	net := a.Store.Data.Network
+	a.mu.RUnlock()
+	if net == nil || !net.Configured() {
+		return errors.New("请先在“EasyTier 网络设置”中填写网络名称/密钥并保存")
+	}
+	if autostart.ServiceInstalled() {
+		return elevate.RunAsAdmin(a.selfExe(), "--data-dir", a.DataDir, "--service-restart")
+	}
+	if elevate.IsElevated() {
+		a.ET.Kill()
+		time.Sleep(600 * time.Millisecond)
+		return a.ET.Spawn()
+	}
+	return errors.New("EasyTier 需要管理员权限：请在“设置”中开启开机启动（安装服务），或以管理员身份运行本程序")
+}
+
+// RestartEasyTierService 由提权辅助进程调用：重启服务。
+func (a *App) RestartEasyTierService() error {
+	return autostart.RestartService()
+}
+
+// RotateTailRemoteToken 重置 TailRemote 直连 Token。
+func (a *App) RotateTailRemoteToken() error {
+	return a.TR.RotateToken()
+}
+
 // StartTailRemote 启动 TailRemote 并开启直连模式。
 func (a *App) StartTailRemote() error {
 	if err := a.TR.EnsureRunning(); err != nil {

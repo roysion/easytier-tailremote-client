@@ -27,9 +27,11 @@
 前往本仓库的 [Releases](https://github.com/roysion/easytier-tailremote-client/releases) 下载对应压缩包：
 
 - `easytier-tailremote-client-windows-amd64.zip`：解压后直接运行 `etr-client.exe`
+- `easytier-tailremote-client-windows-amd64-setup.exe`：Windows 安装包（Inno Setup）
 - `easytier-tailremote-client-linux-amd64.tar.gz`：解压后执行 `sudo ./install.sh`（或直接运行 `bin/etr-client`）
 - `easytier-tailremote-client-linux-arm64.tar.gz`：同上
 - `easytier-tailremote-client-linux-loong64.tar.gz`：同上（不含 TailRemote）
+- `easytier-tailremote-client_<版本>_amd64.deb` / `.rpm`：麒麟/统信安装包（如果构建成功）
 
 ## 首次使用
 
@@ -43,7 +45,7 @@
    - **虚拟主机名**（留空=系统主机名）
    - **监听地址**（留空=默认 `tcp://0.0.0.0:11010,udp://0.0.0.0:11010`）
    
-   点击「保存网络配置」，客户端会生成 `easytier.toml`。
+   点击「保存网络配置」，客户端会生成 `easytier.toml`；已运行时可直接点「保存并重启 EasyTier」应用新配置。
 4. 在「设置」中开启需要的开机启动项（EasyTier 开机启动需要管理员权限）。
 5. 在「EasyTier 网络」中点击「启动」（或重启电脑让开机服务自动启动）。
 6. 在「TailRemote 远程桌面」中点击「启动」，把显示的访问地址发给你的观看设备，用浏览器打开即可。
@@ -51,6 +53,12 @@
 观看设备需要先加入同一个 EasyTier 网络，然后在浏览器打开 TailRemote 地址。
 
 > 修改网络配置后，已运行的 EasyTier 服务需要停止再启动才会使用新配置。
+
+## 更新与诊断
+
+- 「设置」里的「检查更新」会查询 GitHub Releases 最新版本；有新版会显示下载链接。
+- 「导出诊断包」会下载 zip（状态、配置、日志、版本），其中网络密钥已脱敏。
+- 管理界面首次打开使用一次性 token，之后使用本机会话 Cookie；`ui.url` 只保存在本机数据目录（0600 权限）。
 
 ## 构建
 
@@ -84,9 +92,12 @@ internal/easytier     EasyTier 配置与进程管理
 internal/tailremote   TailRemote 管理
 internal/autostart    开机服务/自启
 internal/elevate      管理员提权
+internal/update       检查 GitHub Releases 更新
+internal/logutil      日志轮转
 internal/server       本地管理界面 API
 internal/webui        内嵌网页界面
-scripts/              依赖下载、TailRemote 构建、打包、安装
+packaging/            Windows 安装包（Inno Setup）与 Linux 打包（nfpm）
+scripts/              依赖下载、TailRemote 构建、打包、安装、产物校验
 .github/workflows/    CI 构建与发布
 deps.lock.json        上游版本与校验和
 ```
@@ -105,6 +116,9 @@ deps.lock.json        上游版本与校验和
 - 麒麟/统信尚未在真实机器上验证；Windows 版也未在真实机器上运行过（仅在 CI 中完成交叉编译与打包）。
 - EasyTier 正常模式需要创建 TUN 设备，Windows 需要管理员权限；无管理员时只能使用无 TUN 模式（功能受限）。
 - Windows 客户端目前用浏览器打开管理界面，WebView2 原生窗口为后续增强。
+- Windows 目前使用计划任务（SYSTEM）而不是 Windows 服务；后续可改为服务以获得更好的崩溃重启。
+- 客户端未做代码签名，SmartScreen 可能提示“未知发布者”。
+- 自动更新目前只做“检查 + 下载链接”，没有自动替换二进制。
 
 ## 许可证
 

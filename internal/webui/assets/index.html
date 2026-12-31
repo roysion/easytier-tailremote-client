@@ -47,6 +47,7 @@
       <input id="net-listeners" type="text" placeholder="tcp://0.0.0.0:11010,udp://0.0.0.0:11010">
       <div class="row">
         <button class="btn primary" id="save-network">保存网络配置</button>
+        <button class="btn" id="save-network-restart">保存并重启 EasyTier</button>
         <span class="muted" id="network-hint">保存后会生成 easytier.toml；已运行的服务需重启后生效。</span>
       </div>
     </section>
@@ -58,6 +59,7 @@
         <div class="actions">
           <button class="btn primary" id="et-start">启动</button>
           <button class="btn" id="et-stop">停止</button>
+          <button class="btn" id="et-restart">重启</button>
         </div>
       </div>
       <div class="grid">
@@ -76,6 +78,7 @@
         <div class="actions">
           <button class="btn primary" id="tr-start">启动</button>
           <button class="btn" id="tr-stop">停止</button>
+          <button class="btn" id="tr-rotate">重置直连 Token</button>
         </div>
       </div>
       <div id="tr-url-box" class="hidden">
@@ -98,6 +101,12 @@
       <div class="row">
         <button class="btn" id="save-autostart">保存开机启动设置</button>
         <span class="muted" id="autostart-hint"></span>
+      </div>
+
+      <div class="row">
+        <button class="btn" id="check-update">检查更新</button>
+        <span class="muted" id="update-status"></span>
+        <button class="btn ghost" id="export-diagnostics">导出诊断包</button>
       </div>
 
       <div class="label">日志</div>

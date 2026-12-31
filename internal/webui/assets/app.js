@@ -169,6 +169,57 @@ $("save-network").onclick = () => {
   action("/api/network", body, "网络配置已保存");
 };
 
+function networkBody() {
+  return {
+    network_name: $("net-name").value.trim(),
+    network_secret: $("net-secret").value,
+    ipv4: $("net-ipv4").value.trim(),
+    hostname: $("net-hostname").value.trim(),
+    peers: splitList($("net-peers").value),
+    listeners: splitList($("net-listeners").value),
+  };
+}
+
+$("save-network-restart").onclick = async () => {
+  networkDirty = false;
+  try {
+    const s = await api("/api/network", networkBody());
+    render(s);
+    await api("/api/easytier/restart", {});
+    toast("网络配置已保存，EasyTier 已重启");
+    refresh();
+  } catch (e) {
+    toast(e.message, true);
+  }
+};
+
+$("et-restart").onclick = () =>
+  action("/api/easytier/restart", {}, "EasyTier 重启命令已发送");
+$("tr-rotate").onclick = () =>
+  action("/api/tailremote/rotate-token", {}, "直连 Token 已重置");
+
+async function checkUpdate() {
+  const el = $("update-status");
+  el.textContent = "检查中…";
+  try {
+    const r = await api("/api/update/check");
+    if (r.error) {
+      el.textContent = "检查失败：" + r.error;
+    } else if (r.available) {
+      el.innerHTML = `发现新版本 <b>${esc(r.latest)}</b>，<a href="${esc(r.url)}" target="_blank" rel="noopener">前往下载</a>`;
+    } else {
+      el.textContent = `已是最新版本（${esc(r.current)}）`;
+    }
+  } catch (e) {
+    el.textContent = "检查失败：" + e.message;
+  }
+}
+
+$("check-update").onclick = checkUpdate;
+$("export-diagnostics").onclick = () => {
+  window.open("/api/diagnostics", "_blank");
+};
+
 $("et-start").onclick = () =>
   action("/api/easytier/start", {}, "EasyTier 启动命令已发送");
 $("et-stop").onclick = () =>
@@ -217,3 +268,4 @@ $("load-logs").onclick = async () => {
 
 setInterval(refresh, 2000);
 refresh();
+setTimeout(checkUpdate, 3000);

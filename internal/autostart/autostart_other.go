@@ -22,6 +22,9 @@ func StartService() error { return errUnsupported }
 // StopService 在未支持的平台上返回错误。
 func StopService() error { return errUnsupported }
 
+// RestartService 在未支持的平台上返回错误。
+func RestartService() error { return errUnsupported }
+
 // EnableClient 在未支持的平台上返回错误。
 func EnableClient() error { return errUnsupported }
 

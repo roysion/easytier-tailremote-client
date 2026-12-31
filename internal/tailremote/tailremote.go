@@ -281,6 +281,20 @@ func (m *Manager) EnableDirect(port int) error {
 	return fmt.Errorf("TailRemote 直连模式未生效")
 }
 
+// RotateToken 重置 TailRemote 直连 Token。
+func (m *Manager) RotateToken() error {
+	if m.ExePath == "" {
+		return fmt.Errorf("未找到 TailRemote 程序")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, m.ExePath, "direct", "rotate-token").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("重置直连 Token 失败：%v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // Stop 停止 TailRemote 主机。
 func (m *Manager) Stop() error {
 	if m.ExePath == "" {

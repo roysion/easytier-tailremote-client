@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=EasyTier Remote
+Comment=EasyTier + TailRemote 集成客户端
+Exec=/opt/easytier-remote/etr-client
+Terminal=false
+Categories=Network;

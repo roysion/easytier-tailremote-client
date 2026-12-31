@@ -16,6 +16,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       PYTHONIOENCODING: utf-8
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
     strategy:
       fail-fast: false
       matrix:
@@ -57,7 +58,6 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "0"
-          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
         run: |
           mkdir -p dist/${{ matrix.target }}/bin
           LDFLAGS="-s -w -X github.com/roysion/easytier-tailremote-client/internal/version.Version=${VERSION}"
@@ -85,6 +85,40 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then PY=python; else PY=python3; fi
           $PY scripts/package.py ${{ matrix.target }}
+
+      - name: Build Windows installer (best effort)
+        if: matrix.target == 'windows-amd64' && startsWith(github.ref, 'refs/tags/')
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $env:ETR_VERSION = "${{ env.VERSION }}".TrimStart('v')
+          $env:GITHUB_WORKSPACE = "${{ github.workspace }}"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/O${{ github.workspace }}\dist\windows-amd64\out" "packaging\windows\etr-client.iss"
+
+      - name: Build Linux packages (best effort)
+        if: startsWith(matrix.target, 'linux-') && startsWith(github.ref, 'refs/tags/')
+        continue-on-error: true
+        shell: bash
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          VER="${VERSION#v}"
+          case "${{ matrix.target }}" in
+            linux-amd64) ARCH=amd64 ;;
+            linux-arm64) ARCH=arm64 ;;
+            linux-loong64) ARCH=loong64 ;;
+          esac
+          export VERSION="$VER" ARCH="$ARCH" TARGET="${{ matrix.target }}"
+          mkdir -p "dist/${{ matrix.target }}/out"
+          nfpm package --config packaging/linux/nfpm.yaml --target "dist/${{ matrix.target }}/out/easytier-tailremote-client_${VER}_${ARCH}.deb"
+          nfpm package --config packaging/linux/nfpm.yaml --target "dist/${{ matrix.target }}/out/easytier-tailremote-client-${VER}.${ARCH}.rpm"
+
+      - name: Verify package
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then PY=python; else PY=python3; fi
+          $PY scripts/verify_package.py ${{ matrix.target }}
 
       - uses: actions/upload-artifact@v4
         with:

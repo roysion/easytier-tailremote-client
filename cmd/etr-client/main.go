@@ -12,14 +12,18 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 
 	"github.com/roysion/easytier-tailremote-client/internal/app"
 	"github.com/roysion/easytier-tailremote-client/internal/config"
+	"github.com/roysion/easytier-tailremote-client/internal/logutil"
 	"github.com/roysion/easytier-tailremote-client/internal/notify"
 	"github.com/roysion/easytier-tailremote-client/internal/server"
 	"github.com/roysion/easytier-tailremote-client/internal/version"
 )
+
+const lockAddr = "127.0.0.1:47821"
 
 func main() {
 	dataDir := flag.String("data-dir", "", "数据目录")
@@ -30,6 +34,7 @@ func main() {
 	removeService := flag.Bool("remove-service", false, "卸载 EasyTier 开机服务（需要管理员）")
 	serviceStart := flag.Bool("service-start", false, "启动 EasyTier 服务（需要管理员）")
 	serviceStop := flag.Bool("service-stop", false, "停止 EasyTier 服务（需要管理员）")
+	serviceRestart := flag.Bool("service-restart", false, "重启 EasyTier 服务（需要管理员）")
 	showVersion := flag.Bool("version", false, "显示版本")
 	flag.Parse()
 
@@ -46,7 +51,9 @@ func main() {
 		notify.Error("无法创建数据目录：" + err.Error())
 		os.Exit(1)
 	}
-	if logFile, err := os.OpenFile(filepath.Join(dir, "logs", "client.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+	logPath := filepath.Join(dir, "logs", "client.log")
+	logutil.Rotate(logPath, 5<<20)
+	if logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		defer logFile.Close()
 		log.SetOutput(logFile)
 	}
@@ -88,7 +95,26 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	case *serviceRestart:
+		if err := a.RestartEasyTierService(); err != nil {
+			log.Printf("重启服务失败：%v", err)
+			notify.Error("重启 EasyTier 服务失败：" + err.Error())
+			os.Exit(1)
+		}
+		return
 	}
+
+	// 单实例：固定本地端口作为锁，避免重复启动多个管理界面
+	lock, err := net.Listen("tcp", lockAddr)
+	if err != nil {
+		if url := readUIURL(dir); url != "" {
+			openBrowser(url)
+		} else {
+			notify.Info("EasyTier Remote 已在运行")
+		}
+		return
+	}
+	defer lock.Close()
 
 	srv := server.New(a)
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
@@ -96,7 +122,13 @@ func main() {
 		notify.Error("无法启动本地管理端口：" + err.Error())
 		os.Exit(1)
 	}
-	url := fmt.Sprintf("http://%s/?token=%s", ln.Addr().String(), srv.Token)
+	// 首次打开使用一次性 token；ui.url 保存可重复打开的会话 token，供重复启动时唤起界面
+	initialURL := fmt.Sprintf("http://%s/?token=%s", ln.Addr().String(), srv.URLToken)
+	reopenURL := fmt.Sprintf("http://%s/?token=%s", ln.Addr().String(), srv.Token)
+	uiURLPath := filepath.Join(dir, "ui.url")
+	_ = os.WriteFile(uiURLPath, []byte(reopenURL+"\n"), 0o600)
+	defer os.Remove(uiURLPath)
+
 	httpSrv := &http.Server{Handler: srv.Handler()}
 	go func() {
 		if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
@@ -105,17 +137,25 @@ func main() {
 	}()
 
 	if !*noBrowser && !*minimized {
-		openBrowser(url)
+		openBrowser(initialURL)
 	}
 	a.AutoStart()
-	log.Printf("管理界面：%s", url)
-	fmt.Println("管理界面：", url)
+	log.Printf("管理界面：%s", reopenURL)
+	fmt.Println("管理界面：", reopenURL)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
 	_ = httpSrv.Close()
 	log.Printf("退出")
+}
+
+func readUIURL(dir string) string {
+	b, err := os.ReadFile(filepath.Join(dir, "ui.url"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 func openBrowser(url string) {

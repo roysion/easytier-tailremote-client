@@ -72,6 +72,12 @@ func StopService() error {
 	return nil
 }
 
+// RestartService 重启计划任务（需要管理员权限）。
+func RestartService() error {
+	_ = StopService()
+	return StartService()
+}
+
 // EnableClient 设置客户端登录后自启。
 func EnableClient() error {
 	exe, err := os.Executable()

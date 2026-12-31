@@ -2,4 +2,4 @@
 package version
 
 // Version 是客户端版本号。
-var Version = "0.1.0"
+var Version = "0.3.0-dev"
