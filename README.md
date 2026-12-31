@@ -31,7 +31,7 @@
 - `easytier-tailremote-client-linux-amd64.tar.gz`：解压后执行 `sudo ./install.sh`（或直接运行 `bin/etr-client`）
 - `easytier-tailremote-client-linux-arm64.tar.gz`：同上
 - `easytier-tailremote-client-linux-loong64.tar.gz`：同上（不含 TailRemote）
-- `easytier-tailremote-client_<版本>_amd64.deb` / `.rpm`：麒麟/统信安装包（如果构建成功）
+- `easytier-tailremote-client_<版本>_<架构>.deb` / `easytier-tailremote-client-<版本>.<架构>.rpm`：麒麟/统信安装包
 
 ## 首次使用
 
