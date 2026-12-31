@@ -111,8 +111,16 @@ jobs:
           esac
           export VERSION="$VER" ARCH="$ARCH" TARGET="${{ matrix.target }}"
           mkdir -p "dist/${{ matrix.target }}/out"
-          nfpm package --config packaging/linux/nfpm.yaml --target "dist/${{ matrix.target }}/out/easytier-tailremote-client_${VER}_${ARCH}.deb"
-          nfpm package --config packaging/linux/nfpm.yaml --target "dist/${{ matrix.target }}/out/easytier-tailremote-client-${VER}.${ARCH}.rpm"
+          # nfpm 不会展开 ${VAR}，这里用 Python 替换后生成临时配置
+          python3 - <<'PYSUB'
+          import os
+          s = open("packaging/linux/nfpm.yaml").read()
+          for k, v in os.environ.items():
+              s = s.replace("${" + k + "}", v)
+          open("/tmp/nfpm.yaml", "w").write(s)
+          PYSUB
+          nfpm package --config /tmp/nfpm.yaml --target "dist/${{ matrix.target }}/out/easytier-tailremote-client_${VER}_${ARCH}.deb"
+          nfpm package --config /tmp/nfpm.yaml --target "dist/${{ matrix.target }}/out/easytier-tailremote-client-${VER}.${ARCH}.rpm"
 
       - name: Verify package
         shell: bash
